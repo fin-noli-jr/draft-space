@@ -19,6 +19,7 @@ import {
   ChevronDown,
   Grid3X3,
 } from 'lucide-react';
+import { UserMenu } from '@/components/auth';
 import { DISPLAY_UNIT_LABELS, GRID_SNAP_PRESETS } from '@/core/constants';
 import { formatLength } from '@/core/units';
 import {
@@ -30,11 +31,14 @@ import {
   importProjectJsonFile,
   queryBlueprintSvg,
   queryViewport3DCanvas,
+  type CloudProjectUser,
 } from '@/services';
 import { useEditorStore, useProjectStore, useProjectTemporal } from '@/store';
 import type { DisplayUnit, ViewMode } from '@/types';
 
 interface TopToolbarProps {
+  user?: CloudProjectUser;
+  syncLabel?: string;
   onNotify: (message: string, tone?: 'info' | 'success' | 'error') => void;
   onProjectLoaded?: (levelId: string) => void;
 }
@@ -45,7 +49,7 @@ const VIEW_MODES: Array<{ id: ViewMode; label: string; icon: typeof PenTool }> =
   { id: '3d', label: '3D', icon: Box },
 ];
 
-export function TopToolbar({ onNotify, onProjectLoaded }: TopToolbarProps) {
+export function TopToolbar({ user, syncLabel, onNotify, onProjectLoaded }: TopToolbarProps) {
   const doc = useProjectStore((s) => s.document);
   const updateProjectName = useProjectStore((s) => s.updateProjectName);
   const updateSettings = useProjectStore((s) => s.updateSettings);
@@ -415,6 +419,8 @@ export function TopToolbar({ onNotify, onProjectLoaded }: TopToolbarProps) {
           className="hidden"
           onChange={handleImportFile}
         />
+
+        {user && <UserMenu user={user} syncLabel={syncLabel} />}
       </div>
     </header>
   );

@@ -1,4 +1,16 @@
 /** @type {import('next').NextConfig} */
+const supabaseOrigin = (() => {
+  const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!rawUrl) return null;
+  try {
+    return new URL(rawUrl).origin;
+  } catch {
+    return null;
+  }
+})();
+
+const connectSrc = supabaseOrigin ? `connect-src 'self' ${supabaseOrigin}` : "connect-src 'self'";
+
 const securityHeaders = [
   {
     key: 'Content-Security-Policy',
@@ -10,9 +22,9 @@ const securityHeaders = [
       "object-src 'none'",
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      "img-src 'self' data: blob: https://lh3.googleusercontent.com",
       "font-src 'self' data:",
-      "connect-src 'self'",
+      connectSrc,
       "worker-src 'self' blob:",
       'upgrade-insecure-requests',
     ].join('; '),

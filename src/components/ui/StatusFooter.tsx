@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { Check, Eye, Loader2, Maximize2, Ruler } from 'lucide-react';
+import { Check, Cloud, Eye, Loader2, Maximize2, Ruler } from 'lucide-react';
 import { detectRooms } from '@/core/geometry';
 import { formatAreaPair } from '@/core/units';
 import { useEditorStore, useProjectStore } from '@/store';
@@ -16,7 +16,7 @@ const TOOL_HINTS: Record<ToolMode, string> = {
   'place-asset': 'Click blueprint or 3D floor to place · Auto-snaps flush to walls',
 };
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+export type SaveStatus = 'idle' | 'saving' | 'saved-cloud' | 'saved-local' | 'saved' | 'error';
 
 interface StatusFooterProps {
   saveStatus: SaveStatus;
@@ -148,7 +148,7 @@ export function StatusFooter({ saveStatus }: StatusFooterProps) {
         <span className="h-3.5 w-px bg-slate-200" />
 
         {/* Save Status */}
-        <div className="flex items-center gap-1 text-[10px] font-medium min-w-[76px] justify-end">
+        <div className="flex items-center gap-1 text-[10px] font-medium min-w-[98px] justify-end whitespace-nowrap">
           {saveStatus === 'saving' ? (
             <>
               <Loader2 className="h-3 w-3 animate-spin text-blue-500" />
@@ -156,6 +156,16 @@ export function StatusFooter({ saveStatus }: StatusFooterProps) {
             </>
           ) : saveStatus === 'error' ? (
             <span className="text-rose-600">Save failed</span>
+          ) : saveStatus === 'saved-cloud' ? (
+            <>
+              <Cloud className="h-3 w-3 text-emerald-600" />
+              <span className="text-slate-600">Synced to cloud</span>
+            </>
+          ) : saveStatus === 'saved-local' ? (
+            <>
+              <Check className="h-3 w-3 text-amber-600" />
+              <span className="text-amber-700">Saved locally (offline)</span>
+            </>
           ) : (
             <>
               <Check className="h-3 w-3 text-emerald-600" />

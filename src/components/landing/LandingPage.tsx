@@ -331,7 +331,11 @@ function HeroBlueprintPreview() {
   );
 }
 
-export function LandingPage() {
+interface LandingPageProps {
+  isAuthenticated?: boolean;
+}
+
+export function LandingPage({ isAuthenticated = false }: LandingPageProps) {
   return (
     <div className="min-h-screen bg-[#FFFFFF] text-slate-900 flex flex-col">
       {/* Sticky Crisp Header */}
@@ -358,14 +362,32 @@ export function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-3">
-            <Link
-              href="/studio"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700"
-            >
-              Open Studio
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+          <div className="flex items-center gap-2.5">
+            {isAuthenticated ? (
+              <Link
+                href="/studio"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700"
+              >
+                Open Studio
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/signup"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-blue-700"
+                >
+                  Get Started Free
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -655,7 +677,7 @@ export function LandingPage() {
               <span className="font-normal text-slate-400">· Architectural Space Planner</span>
             </div>
             <span className="text-[11px] text-slate-400">
-              100% local-first · Zero tracking · Your plans stay in your browser.
+              Private cloud save · Local-first backup · Row-level security.
             </span>
           </div>
           <div className="flex items-center gap-6">

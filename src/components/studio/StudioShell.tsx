@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { BookmarkPlus, CheckCircle2, GripVertical, Info, AlertCircle, X } from 'lucide-react';
 import { getTemplateById, STARTER_TEMPLATES } from '@/assets';
+import { consumePendingShareHash } from '@/components/auth';
 import { BlueprintCanvas } from '@/components/canvas2d';
 import { SceneViewport3D } from '@/components/viewport3d';
 import {
@@ -17,13 +18,38 @@ import {
   type SaveStatus,
 } from '@/components/ui';
 import {
+  clearAllSavedProjects,
   decodeProjectFromHash,
   getLastProjectId,
+  listCloudProjects,
+  loadCloudProject,
   loadSavedProject,
+  saveCloudProject,
   saveProject,
+  type CloudProjectUser,
 } from '@/services';
 import { createEntityId, useEditorStore, useProjectStore, useProjectTemporal } from '@/store';
 import type { ProjectDocument } from '@/types';
+
+const LOCAL_OWNER_KEY = 'draftspace:local-owner-id';
+
+function readLocalOwnerId(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(LOCAL_OWNER_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalOwnerId(ownerId: string): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LOCAL_OWNER_KEY, ownerId);
+    }
+  } catch {
+    // localStorage may be blocked in restricted contexts
+  }
+}
 
 interface ToastState {
   id: number;
@@ -31,7 +57,11 @@ interface ToastState {
   tone: 'info' | 'success' | 'error';
 }
 
-export default function StudioShell() {
+interface StudioShellProps {
+  user?: CloudProjectUser;
+}
+
+export default function StudioShell({ user }: StudioShellProps) {
   const searchParams = useSearchParams();
 
   const doc = useProjectStore((s) => s.document);
@@ -68,14 +98,33 @@ export default function StudioShell() {
     [],
   );
 
-  // Initial load precedence: #plan=... hash > ?template=<id> > last IndexedDB > flagship template
+  // Initial load precedence:
+  // shared #plan=... (or sessionStorage pending share hash) -> ?template=<id>
+  // -> newest Cloud project -> last IndexedDB project -> flagship template
   useEffect(() => {
     let cancelled = false;
 
     async function bootstrap() {
-      const hash = window.location.hash;
-      if (hash && hash.includes('plan=')) {
-        const sharedDoc = decodeProjectFromHash(hash);
+      // Cross-user shared-browser isolation: never expose or auto-upload User A's cached drafts to User B.
+      let storedOwner = readLocalOwnerId();
+      if (user && storedOwner && storedOwner !== user.id) {
+        await clearAllSavedProjects();
+        writeLocalOwnerId(user.id);
+        storedOwner = user.id;
+        if (cancelled) return;
+      }
+
+      const pendingHash = consumePendingShareHash();
+      const rawHash = window.location.hash;
+      const hashToLoad =
+        rawHash && rawHash.includes('plan=')
+          ? rawHash
+          : pendingHash && pendingHash.includes('plan=')
+            ? pendingHash
+            : null;
+
+      if (hashToLoad) {
+        const sharedDoc = decodeProjectFromHash(hashToLoad);
         if (sharedDoc) {
           if (cancelled) return;
           loadDocument(sharedDoc);
@@ -104,30 +153,57 @@ export default function StudioShell() {
           clearSelection();
           setActiveLevelId(fresh.levels[0]?.id ?? 'level-ground');
           await saveProject(fresh);
+          if (user) writeLocalOwnerId(user.id);
+          const cloudOk = user ? await saveCloudProject(fresh, user.id) : false;
           if (cancelled) return;
-          setSaveStatus('saved');
+          setSaveStatus(user ? (cloudOk ? 'saved-cloud' : 'saved-local') : 'saved');
           setHydrated(true);
           notify(`Loaded "${tpl.name}" template.`, 'success');
           return;
         }
       }
 
-      const lastId = await getLastProjectId();
-      if (lastId) {
-        const restored = await loadSavedProject(lastId);
-        if (restored && !cancelled) {
-          loadDocument(restored);
-          skipAutoSaveDocRef.current = useProjectStore.getState().document;
-          clearHistory();
-          clearSelection();
-          setActiveLevelId(restored.levels[0]?.id ?? 'level-ground');
-          setSaveStatus('saved');
-          setHydrated(true);
-          return;
+      if (user) {
+        const cloudSummaries = await listCloudProjects();
+        if (cloudSummaries.length > 0 && !cancelled) {
+          const newest = await loadCloudProject(cloudSummaries[0].id);
+          if (newest && !cancelled) {
+            loadDocument(newest);
+            skipAutoSaveDocRef.current = useProjectStore.getState().document;
+            clearHistory();
+            clearSelection();
+            setActiveLevelId(newest.levels[0]?.id ?? 'level-ground');
+            await saveProject(newest);
+            writeLocalOwnerId(user.id);
+            if (cancelled) return;
+            setSaveStatus('saved-cloud');
+            setHydrated(true);
+            return;
+          }
         }
       }
 
-      // First-time visitor: load flagship 2-story modern house + open rooftop deck!
+      // Only restore local IndexedDB automatically if it belongs to the current signed-in user
+      // (or in anonymous local-only mode). Legacy pre-auth drafts (storedOwner === null) require
+      // explicit opt-in migration via ProjectModal instead of silent cloud upload.
+      if (!user || storedOwner === user.id) {
+        const lastId = await getLastProjectId();
+        if (lastId) {
+          const restored = await loadSavedProject(lastId);
+          if (restored && !cancelled) {
+            loadDocument(restored);
+            skipAutoSaveDocRef.current = useProjectStore.getState().document;
+            clearHistory();
+            clearSelection();
+            setActiveLevelId(restored.levels[0]?.id ?? 'level-ground');
+            setSaveStatus(user ? 'saved-local' : 'saved');
+            setHydrated(true);
+            return;
+          }
+        }
+      }
+
+      // First-time visitor: load flagship 2-story modern house + open rooftop deck
       const flagship =
         getTemplateById('modern-2story-rooftop') ?? STARTER_TEMPLATES[0];
       if (flagship && !cancelled) {
@@ -140,8 +216,10 @@ export default function StudioShell() {
         clearSelection();
         setActiveLevelId(fresh.levels[0]?.id ?? 'level-ground');
         await saveProject(fresh);
+        if (user) writeLocalOwnerId(user.id);
+        const cloudOk = user ? await saveCloudProject(fresh, user.id) : false;
         if (cancelled) return;
-        setSaveStatus('saved');
+        setSaveStatus(user ? (cloudOk ? 'saved-cloud' : 'saved-local') : 'saved');
         setHydrated(true);
         return;
       }
@@ -166,7 +244,7 @@ export default function StudioShell() {
     }
   }, [doc.levels, activeLevelId, hydrated, setActiveLevelId]);
 
-  // Debounced (800ms) auto-save to IndexedDB
+  // Dual debounced auto-save: 600ms local IndexedDB cache + 1200ms Supabase Postgres cloud sync
   useEffect(() => {
     if (!hydrated) return;
     // Strict-Mode-safe reference guard: skip saving the initially loaded document
@@ -177,13 +255,28 @@ export default function StudioShell() {
     skipAutoSaveDocRef.current = null;
 
     setSaveStatus('saving');
-    const timer = window.setTimeout(async () => {
+    const localTimer = window.setTimeout(async () => {
       const ok = await saveProject(doc);
-      setSaveStatus(ok ? 'saved' : 'error');
-    }, 800);
+      if (ok && user) writeLocalOwnerId(user.id);
+      if (!user) {
+        setSaveStatus(ok ? 'saved' : 'error');
+      } else if (!ok) {
+        setSaveStatus('error');
+      }
+    }, 600);
 
-    return () => window.clearTimeout(timer);
-  }, [doc, hydrated]);
+    const cloudTimer = user
+      ? window.setTimeout(async () => {
+          const ok = await saveCloudProject(doc, user.id);
+          setSaveStatus(ok ? 'saved-cloud' : 'saved-local');
+        }, 1200)
+      : null;
+
+    return () => {
+      window.clearTimeout(localTimer);
+      if (cloudTimer !== null) window.clearTimeout(cloudTimer);
+    };
+  }, [doc, hydrated, user]);
 
   // Resizable Split drag handlers
   useEffect(() => {
@@ -214,7 +307,7 @@ export default function StudioShell() {
     };
   }, [isDraggingSplit]);
 
-  // Fork shared URL plan into local IndexedDB copy
+  // Fork shared URL plan into local + cloud account
   const handleForkSharedPlan = async () => {
     const source = sharedBannerDoc ?? doc;
     const forked: ProjectDocument = {
@@ -224,18 +317,38 @@ export default function StudioShell() {
       updatedAt: new Date().toISOString(),
     };
     loadDocument(forked);
+    skipAutoSaveDocRef.current = useProjectStore.getState().document;
     clearHistory();
     await saveProject(forked);
+    if (user) writeLocalOwnerId(user.id);
+    const cloudOk = user ? await saveCloudProject(forked, user.id) : false;
     setSharedBannerDoc(null);
-    setSaveStatus('saved');
-    // Remove #plan=... hash cleanly so refreshes load the saved local project
+    setSaveStatus(user ? (cloudOk ? 'saved-cloud' : 'saved-local') : 'saved');
     window.history.replaceState(null, '', window.location.pathname);
-    notify('Saved a private local copy to your browser!', 'success');
+    notify(
+      user
+        ? cloudOk
+          ? 'Saved a copy to your cloud account!'
+          : 'Saved locally (will sync when online).'
+        : 'Saved a private local copy to your browser!',
+      'success',
+    );
   };
+
+  const syncLabel =
+    saveStatus === 'saving'
+      ? 'Saving…'
+      : saveStatus === 'saved-cloud'
+        ? 'Synced to cloud'
+        : saveStatus === 'saved-local'
+          ? 'Saved locally (offline)'
+          : user
+            ? 'Cloud connected'
+            : 'Saved locally';
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#F8FAFC] text-slate-900 overflow-hidden">
-      <TopToolbar onNotify={notify} />
+      <TopToolbar user={user} syncLabel={syncLabel} onNotify={notify} />
       <LevelManagerBar
         sunWidgetOpen={sunWidgetOpen}
         onToggleSunWidget={() => setSunWidgetOpen((prev) => !prev)}
@@ -247,8 +360,10 @@ export default function StudioShell() {
           <div className="flex items-center gap-2 min-w-0">
             <Info className="h-3.5 w-3.5 shrink-0 text-blue-600" />
             <span className="truncate">
-              Viewing shared plan <strong>{sharedBannerDoc.name}</strong>. Save your own copy to
-              keep changes privately in your browser.
+              Viewing shared plan <strong>{sharedBannerDoc.name}</strong>.{' '}
+              {user
+                ? 'Save your own copy to keep it synced to your cloud account.'
+                : 'Save your own copy to keep changes privately in your browser.'}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -258,7 +373,7 @@ export default function StudioShell() {
               className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700"
             >
               <BookmarkPlus className="h-3.5 w-3.5" />
-              Save Local Copy
+              {user ? 'Save to My Cloud Account' : 'Save Local Copy'}
             </button>
             <button
               type="button"
@@ -368,6 +483,7 @@ export default function StudioShell() {
       <StatusFooter saveStatus={saveStatus} />
 
       <ProjectModal
+        user={user}
         onNotify={notify}
         onProjectLoaded={(levelId) => setActiveLevelId(levelId)}
       />
