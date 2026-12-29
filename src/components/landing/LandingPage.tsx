@@ -646,12 +646,17 @@ export function LandingPage() {
       {/* Clean SaaS Footer */}
       <footer className="border-t border-slate-200 bg-white py-10">
         <div className="mx-auto flex flex-col sm:flex-row max-w-7xl items-center justify-between gap-4 px-6 text-xs text-slate-500">
-          <div className="flex items-center gap-2 font-semibold text-slate-800">
-            <span className="flex h-6 w-6 items-center justify-center rounded bg-blue-600 text-white">
-              <Home className="h-3.5 w-3.5" />
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
+            <div className="flex items-center gap-2 font-semibold text-slate-800">
+              <span className="flex h-6 w-6 items-center justify-center rounded bg-blue-600 text-white">
+                <Home className="h-3.5 w-3.5" />
+              </span>
+              DraftSpace
+              <span className="font-normal text-slate-400">· Architectural Space Planner</span>
+            </div>
+            <span className="text-[11px] text-slate-400">
+              100% local-first · Zero tracking · Your plans stay in your browser.
             </span>
-            DraftSpace
-            <span className="font-normal text-slate-400">· Architectural Space Planner</span>
           </div>
           <div className="flex items-center gap-6">
             <Link href="/studio" className="hover:text-slate-800">

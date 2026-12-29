@@ -1,7 +1,9 @@
 'use client';
 
 import type { ProjectDocument } from '@/types';
-import { parseAndValidateProjectJson } from './urlShare';
+import { MAX_IMPORT_JSON_BYTES, parseAndValidateProjectJson } from './urlShare';
+
+const UNSAFE_SVG_TAGS = ['script', 'foreignObject', 'iframe', 'object', 'embed'] as const;
 
 function sanitizeFilename(name: string): string {
   return (
@@ -34,6 +36,11 @@ export function exportProjectJson(doc: ProjectDocument): void {
 }
 
 export async function importProjectJsonFile(file: File): Promise<ProjectDocument> {
+  if (file.size > MAX_IMPORT_JSON_BYTES) {
+    throw new Error(
+      `Project file is too large (${(file.size / (1024 * 1024)).toFixed(1)} MB). Maximum allowed size is ${Math.round(MAX_IMPORT_JSON_BYTES / (1024 * 1024))} MB.`,
+    );
+  }
   const text = await file.text();
   return parseAndValidateProjectJson(text);
 }
@@ -48,8 +55,39 @@ export function queryViewport3DCanvas(): HTMLCanvasElement | null {
   return document.querySelector<HTMLCanvasElement>('[data-draftspace-viewport3d="true"] canvas');
 }
 
+function sanitizeSvgTree(root: SVGSVGElement): void {
+  // Remove active / embedded element tags
+  for (const tag of UNSAFE_SVG_TAGS) {
+    const matches = Array.from(root.querySelectorAll(tag));
+    for (const node of matches) {
+      node.remove();
+    }
+  }
+
+  // Strip inline event handlers and unsafe href / xlink:href URIs
+  const allElements = [root, ...Array.from(root.querySelectorAll('*'))];
+  for (const el of allElements) {
+    const attrs = Array.from(el.attributes);
+    for (const attr of attrs) {
+      const nameLower = attr.name.toLowerCase();
+      if (nameLower.startsWith('on')) {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+      if (nameLower === 'href' || nameLower === 'xlink:href') {
+        const valLower = attr.value.trim().toLowerCase();
+        if (valLower.startsWith('javascript:') || valLower.startsWith('data:text/html')) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    }
+  }
+}
+
 function prepareSvgMarkup(svgEl: SVGSVGElement): { markup: string; width: number; height: number } {
   const clone = svgEl.cloneNode(true) as SVGSVGElement;
+  sanitizeSvgTree(clone);
+
   if (!clone.getAttribute('xmlns')) {
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   }

@@ -86,12 +86,48 @@ const PRESET_BASE_PROPS: Record<MaterialPresetType, Omit<ResolvedMaterialProps, 
   },
 };
 
+export const MAX_TEXTURE_CACHE_ENTRIES = 256;
+
+const DEFAULT_FALLBACK_HEX = '#F6F3EE';
+const STRICT_HEX_REGEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+function normalizeHexOrNull(raw: string | undefined | null): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  const match = STRICT_HEX_REGEX.exec(trimmed);
+  if (!match) return null;
+  const digits = match[1];
+  if (digits.length === 3) {
+    return `#${digits[0]}${digits[0]}${digits[1]}${digits[1]}${digits[2]}${digits[2]}`.toUpperCase();
+  }
+  return `#${digits}`.toUpperCase();
+}
+
+/**
+ * Strictly validate and normalize a hex color string to uppercase `#RRGGBB`.
+ * Accepts `#RGB` (expanded to `#RRGGBB`) and `#RRGGBB`; rejects everything else
+ * (including `url(...)`, semicolons, quotes, keywords, or malformed strings) and
+ * returns the sanitized uppercase `fallback`.
+ */
+export function sanitizeHexColor(
+  color: string | undefined | null,
+  fallback = DEFAULT_FALLBACK_HEX,
+): string {
+  return normalizeHexOrNull(color) ?? normalizeHexOrNull(fallback) ?? DEFAULT_FALLBACK_HEX;
+}
+
+function normalizeMaterialScale(scale: number | undefined | null): number {
+  return typeof scale === 'number' && Number.isFinite(scale) && scale > 0
+    ? Math.min(20, Math.max(0.05, scale))
+    : 1;
+}
+
 export function getMaterialProperties(material: MaterialAssignment): ResolvedMaterialProps {
   const base = PRESET_BASE_PROPS[material.preset] ?? PRESET_BASE_PROPS.paint;
-  const scale = material.scale && material.scale > 0 ? material.scale : 1;
+  const scale = normalizeMaterialScale(material.scale);
   return {
     ...base,
-    color: material.color || '#F6F3EE',
+    color: sanitizeHexColor(material.color, DEFAULT_FALLBACK_HEX),
     repeatPerMeter: base.repeatPerMeter / scale,
   };
 }
@@ -128,13 +164,13 @@ function toHex(r: number, g: number, b: number): string {
 }
 
 export function darkenHex(hex: string, amount = 0.15): string {
-  const [r, g, b] = parseHexRgb(hex);
+  const [r, g, b] = parseHexRgb(sanitizeHexColor(hex));
   const factor = Math.max(0, 1 - amount);
   return toHex(r * factor, g * factor, b * factor);
 }
 
 export function lightenHex(hex: string, amount = 0.15): string {
-  const [r, g, b] = parseHexRgb(hex);
+  const [r, g, b] = parseHexRgb(sanitizeHexColor(hex));
   const t = Math.max(0, Math.min(1, amount));
   return toHex(r + (255 - r) * t, g + (255 - g) * t, b + (255 - b) * t);
 }
@@ -161,6 +197,11 @@ function hashString(input: string): number {
 }
 
 const textureCache = new Map<string, THREE.CanvasTexture>();
+
+/** Return the current number of cached procedural WebGL textures. */
+export function getTextureCacheSize(): number {
+  return textureCache.size;
+}
 
 function drawProceduralPattern(
   ctx: CanvasRenderingContext2D,
@@ -353,11 +394,14 @@ export function getProceduralTexture(
     return null;
   }
 
-  const normalizedColor = (color || '#F6F3EE').toUpperCase();
-  const normalizedScale = scale > 0 ? scale : 1;
+  const normalizedColor = sanitizeHexColor(color, DEFAULT_FALLBACK_HEX);
+  const normalizedScale = normalizeMaterialScale(scale);
   const cacheKey = `${preset}|${normalizedColor}|${normalizedScale.toFixed(2)}`;
   const cached = textureCache.get(cacheKey);
   if (cached) {
+    // Refresh recency in LRU order (Map iterates oldest -> newest).
+    textureCache.delete(cacheKey);
+    textureCache.set(cacheKey, cached);
     return cached;
   }
 
@@ -379,6 +423,14 @@ export function getProceduralTexture(
   texture.anisotropy = 4;
   texture.needsUpdate = true;
 
+  while (textureCache.size >= MAX_TEXTURE_CACHE_ENTRIES) {
+    const oldestKey = textureCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    const oldestTexture = textureCache.get(oldestKey);
+    textureCache.delete(oldestKey);
+    oldestTexture?.dispose();
+  }
+
   textureCache.set(cacheKey, texture);
   return texture;
 }
@@ -391,7 +443,7 @@ export function disposeProceduralTextures(): void {
 }
 
 export function getSwatchCss(material: MaterialAssignment): string {
-  const base = material.color || '#F6F3EE';
+  const base = sanitizeHexColor(material.color, DEFAULT_FALLBACK_HEX);
   switch (material.preset) {
     case 'wood':
       return `repeating-linear-gradient(0deg, ${base} 0px, ${base} 5px, ${darkenHex(base, 0.14)} 6px)`;

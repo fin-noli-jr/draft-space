@@ -14,6 +14,7 @@ import {
 import { STARTER_TEMPLATES } from '@/assets';
 import { formatLength } from '@/core/units';
 import {
+  clearAllSavedProjects,
   deleteSavedProject,
   importProjectJsonFile,
   listSavedProjects,
@@ -21,6 +22,7 @@ import {
   saveProject,
   type SavedProjectSummary,
 } from '@/services';
+import { getTemplateById } from '@/assets';
 import { createEntityId, useEditorStore, useProjectStore, useProjectTemporal } from '@/store';
 import type { ProjectDocument } from '@/types';
 
@@ -41,6 +43,7 @@ export function ProjectModal({ onNotify, onProjectLoaded }: ProjectModalProps) {
 
   const [saved, setSaved] = useState<SavedProjectSummary[]>([]);
   const [loading, setLoading] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = async () => {
@@ -55,7 +58,10 @@ export function ProjectModal({ onNotify, onProjectLoaded }: ProjectModalProps) {
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmClearAll(false);
+      return;
+    }
     void refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -123,6 +129,30 @@ export function ProjectModal({ onNotify, onProjectLoaded }: ProjectModalProps) {
     }
   };
 
+  const handleClearAllLocalData = async () => {
+    if (!confirmClearAll) {
+      setConfirmClearAll(true);
+      return;
+    }
+    setConfirmClearAll(false);
+    const ok = await clearAllSavedProjects();
+    if (!ok) {
+      onNotify('Could not clear local browser storage.', 'error');
+      return;
+    }
+    const freshTemplate =
+      getTemplateById('modern-2story-rooftop') ?? STARTER_TEMPLATES[0];
+    if (freshTemplate) {
+      const next = freshTemplate.createProject();
+      next.id = createEntityId('proj');
+      next.updatedAt = new Date().toISOString();
+      await activateDoc(next, 'Cleared all local data and loaded a fresh workspace.');
+    } else {
+      await refresh();
+      onNotify('Cleared all local data.', 'success');
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-[2px] p-4"
@@ -140,7 +170,7 @@ export function ProjectModal({ onNotify, onProjectLoaded }: ProjectModalProps) {
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Projects &amp; Starter Templates</h2>
               <p className="text-xs text-slate-500">
-                All plans are saved privately in your browser (IndexedDB).
+                All plans stay privately in your browser&apos;s IndexedDB — nothing is uploaded to any server.
               </p>
             </div>
           </div>
@@ -310,6 +340,36 @@ export function ProjectModal({ onNotify, onProjectLoaded }: ProjectModalProps) {
               </div>
             )}
           </section>
+        </div>
+
+        {/* Privacy Footer & Clear All Local Data */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3">
+          <p className="text-[11px] text-slate-500">
+            100% local-first · Zero tracking · Your plans stay in your browser.
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            {confirmClearAll && (
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(false)}
+                className="rounded-md px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-200/70"
+              >
+                Cancel
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleClearAllLocalData()}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                confirmClearAll
+                  ? 'border-rose-600 bg-rose-600 text-white hover:bg-rose-700'
+                  : 'border-rose-200 bg-white text-rose-700 hover:bg-rose-50'
+              }`}
+            >
+              <Trash2 className="h-3 w-3" />
+              {confirmClearAll ? 'Confirm Clear All?' : 'Clear All Local Data'}
+            </button>
+          </div>
         </div>
 
         <input

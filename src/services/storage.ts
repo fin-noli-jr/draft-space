@@ -2,6 +2,7 @@
 
 import { del, get, keys, set } from 'idb-keyval';
 import type { ProjectDocument } from '@/types';
+import { ProjectDocumentSchema } from './urlShare';
 
 const PROJECT_PREFIX = 'draftspace:project:';
 const LAST_PROJECT_KEY = 'draftspace:last-project-id';
@@ -53,8 +54,8 @@ function summarizeProject(doc: ProjectDocument): SavedProjectSummary {
 }
 
 /**
- * List all saved projects from IndexedDB, sorted newest-first by `updatedAt`.
- * Returns an empty array safely during SSR or if IndexedDB is unavailable.
+ * List all valid saved projects from IndexedDB, sorted newest-first by `updatedAt`.
+ * Corrupted or tampered records are skipped safely.
  */
 export async function listSavedProjects(): Promise<SavedProjectSummary[]> {
   if (!isBrowser()) return [];
@@ -67,9 +68,12 @@ export async function listSavedProjects(): Promise<SavedProjectSummary[]> {
 
     const summaries: SavedProjectSummary[] = [];
     for (const key of projectKeys) {
-      const doc = await get<ProjectDocument>(key);
-      if (doc && typeof doc === 'object' && typeof doc.id === 'string' && Array.isArray(doc.levels)) {
-        summaries.push(summarizeProject(doc));
+      const raw = await get<unknown>(key);
+      const parsed = ProjectDocumentSchema.safeParse(raw);
+      if (parsed.success) {
+        summaries.push(summarizeProject(parsed.data as ProjectDocument));
+      } else {
+        console.warn('[DraftSpace] Skipped invalid local project record:', key);
       }
     }
 
@@ -90,11 +94,15 @@ export async function loadSavedProject(id: string): Promise<ProjectDocument | nu
   if (!isBrowser() || !id) return null;
 
   try {
-    const doc = await get<ProjectDocument>(projectKey(id));
-    if (!doc || typeof doc !== 'object' || !Array.isArray(doc.levels)) {
+    const raw = await get<unknown>(projectKey(id));
+    const parsed = ProjectDocumentSchema.safeParse(raw);
+    if (!parsed.success) {
+      if (raw !== undefined) {
+        console.warn('[DraftSpace] Ignored corrupted saved project:', id);
+      }
       return null;
     }
-    return doc;
+    return parsed.data as ProjectDocument;
   } catch (err) {
     console.warn('[DraftSpace] Failed to load project:', err);
     return null;
@@ -126,6 +134,26 @@ export async function deleteSavedProject(id: string): Promise<boolean> {
     return true;
   } catch (err) {
     console.warn('[DraftSpace] Failed to delete project:', err);
+    return false;
+  }
+}
+
+/**
+ * Deletes every locally saved DraftSpace project and clears the last-opened pointer.
+ */
+export async function clearAllSavedProjects(): Promise<boolean> {
+  if (!isBrowser()) return false;
+
+  try {
+    const allKeys = await keys();
+    const projectKeys = allKeys.filter(
+      (k): k is string => typeof k === 'string' && k.startsWith(PROJECT_PREFIX),
+    );
+    await Promise.all(projectKeys.map((k) => del(k)));
+    await del(LAST_PROJECT_KEY);
+    return true;
+  } catch (err) {
+    console.warn('[DraftSpace] Failed to clear saved projects:', err);
     return false;
   }
 }
