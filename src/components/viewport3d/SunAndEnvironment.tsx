@@ -90,9 +90,9 @@ export function SunAndEnvironment({
     repeatY: Math.max(4, lotDepthM),
   });
 
-  // Lot boundary rectangle points (y = 0.008m above ground plane)
+  // Lot boundary rectangle points (y = -0.012m, 10mm cleanly above grass at -0.022m)
   const boundaryPoints = useMemo<[number, number, number][]>(() => {
-    const y = 0.012;
+    const y = -0.012;
     return [
       [-halfW, y, -halfD],
       [halfW, y, -halfD],
@@ -112,7 +112,7 @@ export function SunAndEnvironment({
     const z0 = -halfD + rearM;
     const z1 = halfD - frontM;
     if (x1 <= x0 + 0.1 || z1 <= z0 + 0.1) return null;
-    const y = 0.014;
+    const y = -0.01;
     return [
       [x0, y, z0],
       [x1, y, z0],
@@ -163,10 +163,10 @@ export function SunAndEnvironment({
         shadow-radius={2.5}
       />
 
-      {/* Infinite soft horizon backdrop plane below lot so world feels grounded */}
+      {/* Infinite soft horizon backdrop plane cleanly below lot plinth (plinth bottom = -0.095m) */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
-        position={[0, -0.06, 0]}
+        position={[0, -0.11, 0]}
         receiveShadow
         onClick={(e) => {
           e.stopPropagation();
@@ -181,22 +181,24 @@ export function SunAndEnvironment({
       {/* Main lot turf / ground surface */}
       {showLot && (
         <group>
+          {/* Grass plane at y = -0.022m (13mm above plinth top at -0.035m, 10mm below lot lines at -0.012m) */}
           <mesh
             rotation={[-Math.PI / 2, 0, 0]}
-            position={[0, -0.02, 0]}
+            position={[0, -0.022, 0]}
             material={groundMaterial}
             receiveShadow
             onClick={(e) => {
               e.stopPropagation();
+              if (e.delta > 5) return;
               onBackgroundClick();
             }}
           >
             <planeGeometry args={[lotWidthM, lotDepthM]} />
           </mesh>
 
-          {/* Subtle plinth edge around the lot for clean maquette feel */}
-          <mesh position={[0, -0.04, 0]} receiveShadow>
-            <boxGeometry args={[lotWidthM + 0.08, 0.04, lotDepthM + 0.08]} />
+          {/* Subtle plinth edge around the lot: top = -0.065 + 0.03 = -0.035m, bottom = -0.095m */}
+          <mesh position={[0, -0.065, 0]} receiveShadow>
+            <boxGeometry args={[lotWidthM + 0.08, 0.06, lotDepthM + 0.08]} />
             <meshStandardMaterial color="#C8C3B8" roughness={0.92} metalness={0} />
           </mesh>
 

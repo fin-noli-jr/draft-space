@@ -247,9 +247,9 @@ function SceneContents({
         onBackgroundClick={clearSelection}
       />
 
-      {/* Soft contact shadows grounding the building maquette */}
+      {/* Soft contact shadows grounding the building maquette (5mm cleanly above grass at -0.022m) */}
       <ContactShadows
-        position={[bounds.centerX, -0.015, bounds.centerZ]}
+        position={[bounds.centerX, -0.017, bounds.centerZ]}
         opacity={0.28}
         scale={Math.max(22, bounds.radius * 3.4)}
         blur={2.1}

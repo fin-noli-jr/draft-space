@@ -202,9 +202,15 @@ function FloorZoneMesh({
   });
 
   const elevationOffsetM = zone.elevationOffsetMm / 1000;
-  // Positive elevation zones extrude up cleanly; 0 or negative zones render as a crisp non-z-fighting pad
+  // Stagger zone tops cleanly above grass (-0.022m), room slab (0.000m), and each other
   const thicknessM = elevationOffsetM > 0.02 ? elevationOffsetM : 0.014;
-  const baseY = elevationOffsetM > 0.02 ? 0.004 : -0.006;
+  const topY =
+    elevationOffsetM > 0.02
+      ? elevationOffsetM + 0.004
+      : elevationOffsetM > 0
+        ? 0.004 + elevationOffsetM
+        : 0.004 + Math.max(-0.002, elevationOffsetM * 0.05);
+  const baseY = topY - thicknessM;
 
   const geometry = useMemo(() => {
     if (zone.points.length < 3) return null;

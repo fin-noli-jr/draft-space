@@ -123,6 +123,7 @@ export function useArchitecturalMaterial(
           metalness: props.metalness,
           transparent: opacityOverride !== undefined ? opacityOverride < 1 : props.transparent,
           opacity: opacityOverride ?? props.opacity,
+          depthWrite: opacityOverride !== undefined ? opacityOverride >= 1 : !props.transparent,
           side,
           emissive,
           emissiveIntensity: eIntensity,
