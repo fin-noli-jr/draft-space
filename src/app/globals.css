@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-inter: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-jetbrains-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --studio-bg: #f6f7f9;
+  --studio-panel: #ffffff;
+  --studio-elevated: #f1f3f6;
+  --studio-border: #e2e6ec;
+  --studio-border-strong: #cbd2dc;
+  --studio-text: #161c24;
+  --studio-muted: #526071;
+  --studio-subtle: #8391a2;
+  --studio-accent: #1e6b5c;
+  --studio-accent-hover: #175448;
+  --studio-accent-soft: #e6f2ef;
+  --studio-canvas: #fafbfc;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+/* Clean architectural studio scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.35) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.55);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
